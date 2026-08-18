@@ -1,0 +1,24 @@
+site_name: cleaneda
+site_description: Data cleaning and EDA in one scikit-learn-style pipeline.
+repo_url: https://github.com/loicnaoussi/cleaneda
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: teal
+    - scheme: slate
+      primary: teal
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - API reference: api/
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            show_source: true
+            docstring_style: numpy

@@ -1,0 +1,76 @@
+# cleaneda
+
+Data cleaning and exploratory data analysis in one scikit-learn-style pipeline.
+
+Most EDA tools (ydata-profiling, sweetviz) generate a read-only report and stop there.
+Most cleaning code gets rewritten by hand for every new dataset. `cleaneda` does both,
+with a `.fit()` / `.transform()` API, and — the part existing tools skip — it exports
+the exact sequence of transformations it applied as a JSON/YAML config you can replay
+on the next similar dataset.
+
+> **Status: early development.** Type correction and missing-value handling are
+> implemented and tested. Duplicate detection, outlier detection, the EDA report,
+> and the top-level `CleanEDA` orchestrator are in progress — see [Roadmap](#roadmap).
+
+## Install
+
+```bash
+pip install cleaneda
+```
+
+(Not yet published — see [Development](#development) to run it from source.)
+
+## Quickstart
+
+```python
+import pandas as pd
+from cleaneda import TypeCorrector, MissingValueHandler
+
+df = pd.DataFrame({
+    "price": ["$1,200.50", "$980.00", "$1,050.25", None],
+    "is_active": ["yes", "no", "yes", "yes"],
+    "signup_date": ["2023-01-15", "2023-02-20", "2023-03-10", "2023-04-05"],
+    "age": [25, None, 35, 40],
+})
+
+types = TypeCorrector()
+df = types.fit_transform(df)
+# price -> float64, is_active -> boolean, signup_date -> datetime64
+
+missing = MissingValueHandler(strategy="auto")
+df = missing.fit_transform(df)
+# price (numeric) -> filled with the training median
+# age -> filled with the training median
+
+print(missing.log_)  # every fill value and strategy chosen, per column
+```
+
+Both transformers are fitted on one dataset and can be replayed on another with
+the same schema — `transform()` reuses the statistics learned during `fit()`
+rather than recomputing them, exactly like a scikit-learn imputer.
+
+## Roadmap
+
+- [x] Type detection & correction (`TypeCorrector`) — numbers-as-text, booleans-as-text, dates-as-text
+- [x] Missing value handling (`MissingValueHandler`) — mean/median/mode/constant/KNN, per-column, `auto` mode
+- [ ] Duplicate detection (`DuplicateDetector`) — exact + approximate
+- [ ] Outlier detection (`OutlierDetector`) — IQR, z-score, isolation forest
+- [ ] Before/after EDA report (`EDAReport`) — distributions, correlations, missingness matrix
+- [ ] `CleanEDA` orchestrator tying the above into one `.fit()`/`.transform()` pipeline
+- [ ] Config export/import (`to_json` / `to_yaml` / `from_config`) for the full pipeline
+- [ ] PyPI release
+
+## Development
+
+```bash
+git clone https://github.com/loicnaoussi/cleaneda.git
+cd cleaneda
+python -m venv .venv
+.venv\Scripts\activate   # Windows
+pip install -e ".[dev]"
+pytest
+```
+
+## License
+
+MIT
