@@ -8,9 +8,10 @@ with a `.fit()` / `.transform()` API, and — the part existing tools skip — i
 the exact sequence of transformations it applied as a JSON/YAML config you can replay
 on the next similar dataset.
 
-> **Status: early development.** Type correction and missing-value handling are
-> implemented and tested. Duplicate detection, outlier detection, the EDA report,
-> and the top-level `CleanEDA` orchestrator are in progress — see [Roadmap](#roadmap).
+> **Status: early development.** Type correction, missing-value handling, and
+> duplicate detection are implemented and tested. Outlier detection, the EDA
+> report, and the top-level `CleanEDA` orchestrator are in progress — see
+> [Roadmap](#roadmap).
 
 ## Install
 
@@ -24,7 +25,7 @@ pip install cleaneda
 
 ```python
 import pandas as pd
-from cleaneda import TypeCorrector, MissingValueHandler
+from cleaneda import TypeCorrector, MissingValueHandler, DuplicateDetector
 
 df = pd.DataFrame({
     "price": ["$1,200.50", "$980.00", "$1,050.25", None],
@@ -43,17 +44,25 @@ df = missing.fit_transform(df)
 # age -> filled with the training median
 
 print(missing.log_)  # every fill value and strategy chosen, per column
+
+dedup = DuplicateDetector(keep="first")
+df = dedup.fit_transform(df)
+# exact row duplicates dropped; method="fuzzy" also catches near-duplicates
+# like "Jean Dupont" vs "jean dupont " (requires `pip install cleaneda[fuzzy]`)
 ```
 
-Both transformers are fitted on one dataset and can be replayed on another with
-the same schema — `transform()` reuses the statistics learned during `fit()`
-rather than recomputing them, exactly like a scikit-learn imputer.
+`TypeCorrector` and `MissingValueHandler` are fitted on one dataset and can be
+replayed on another with the same schema — `transform()` reuses the statistics
+learned during `fit()` rather than recomputing them, exactly like a
+scikit-learn imputer. `DuplicateDetector` re-detects duplicates against
+whatever data `transform()` receives, since duplicates are relative to the
+data itself rather than a fitted statistic.
 
 ## Roadmap
 
 - [x] Type detection & correction (`TypeCorrector`) — numbers-as-text, booleans-as-text, dates-as-text
 - [x] Missing value handling (`MissingValueHandler`) — mean/median/mode/constant/KNN, per-column, `auto` mode
-- [ ] Duplicate detection (`DuplicateDetector`) — exact + approximate
+- [x] Duplicate detection (`DuplicateDetector`) — exact + approximate (fuzzy, via `rapidfuzz`)
 - [ ] Outlier detection (`OutlierDetector`) — IQR, z-score, isolation forest
 - [ ] Before/after EDA report (`EDAReport`) — distributions, correlations, missingness matrix
 - [ ] `CleanEDA` orchestrator tying the above into one `.fit()`/`.transform()` pipeline
