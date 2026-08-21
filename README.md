@@ -8,9 +8,9 @@ with a `.fit()` / `.transform()` API, and — the part existing tools skip — i
 the exact sequence of transformations it applied as a JSON/YAML config you can replay
 on the next similar dataset.
 
-> **Status: early development.** Type correction, missing-value handling, and
-> duplicate detection are implemented and tested. Outlier detection, the EDA
-> report, and the top-level `CleanEDA` orchestrator are in progress — see
+> **Status: early development.** Type correction, missing-value handling,
+> duplicate detection, and outlier detection are implemented and tested. The
+> EDA report and the top-level `CleanEDA` orchestrator are in progress — see
 > [Roadmap](#roadmap).
 
 ## Install
@@ -25,7 +25,7 @@ pip install cleaneda
 
 ```python
 import pandas as pd
-from cleaneda import TypeCorrector, MissingValueHandler, DuplicateDetector
+from cleaneda import TypeCorrector, MissingValueHandler, DuplicateDetector, OutlierDetector
 
 df = pd.DataFrame({
     "price": ["$1,200.50", "$980.00", "$1,050.25", None],
@@ -49,21 +49,27 @@ dedup = DuplicateDetector(keep="first")
 df = dedup.fit_transform(df)
 # exact row duplicates dropped; method="fuzzy" also catches near-duplicates
 # like "Jean Dupont" vs "jean dupont " (requires `pip install cleaneda[fuzzy]`)
+
+outliers = OutlierDetector(method="iqr")
+df = outliers.fit_transform(df)
+# rows outside [Q1 - 1.5*IQR, Q3 + 1.5*IQR] on any numeric column dropped;
+# method="zscore" and method="isolation_forest" are also available
 ```
 
-`TypeCorrector` and `MissingValueHandler` are fitted on one dataset and can be
-replayed on another with the same schema — `transform()` reuses the statistics
-learned during `fit()` rather than recomputing them, exactly like a
-scikit-learn imputer. `DuplicateDetector` re-detects duplicates against
-whatever data `transform()` receives, since duplicates are relative to the
-data itself rather than a fitted statistic.
+`TypeCorrector`, `MissingValueHandler`, and `OutlierDetector` are fitted on
+one dataset and can be replayed on another with the same schema —
+`transform()` reuses the statistics (or, for `OutlierDetector`, the fitted
+bounds/model) learned during `fit()` rather than recomputing them, exactly
+like a scikit-learn imputer. `DuplicateDetector` re-detects duplicates
+against whatever data `transform()` receives, since duplicates are relative
+to the data itself rather than a fitted statistic.
 
 ## Roadmap
 
 - [x] Type detection & correction (`TypeCorrector`) — numbers-as-text, booleans-as-text, dates-as-text
 - [x] Missing value handling (`MissingValueHandler`) — mean/median/mode/constant/KNN, per-column, `auto` mode
 - [x] Duplicate detection (`DuplicateDetector`) — exact + approximate (fuzzy, via `rapidfuzz`)
-- [ ] Outlier detection (`OutlierDetector`) — IQR, z-score, isolation forest
+- [x] Outlier detection (`OutlierDetector`) — IQR, z-score, isolation forest
 - [ ] Before/after EDA report (`EDAReport`) — distributions, correlations, missingness matrix
 - [ ] `CleanEDA` orchestrator tying the above into one `.fit()`/`.transform()` pipeline
 - [ ] Config export/import (`to_json` / `to_yaml` / `from_config`) for the full pipeline
