@@ -6,13 +6,14 @@ from typing import Any, Literal
 
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.ensemble import IsolationForest
 from sklearn.utils.validation import check_is_fitted
 
 from cleaneda._records import TransformationRecord
 from cleaneda.utils.validation import check_columns_exist, check_is_dataframe
 
-Method = Literal["iqr"]
-_VALID_METHODS: set[str] = {"iqr"}
+Method = Literal["iqr", "zscore", "isolation_forest"]
+_VALID_METHODS: set[str] = {"iqr", "zscore", "isolation_forest"}
 
 
 def _is_outlier_eligible(series: pd.Series) -> bool:
@@ -25,18 +26,23 @@ def _is_outlier_eligible(series: pd.Series) -> bool:
 
 
 class OutlierDetector(BaseEstimator, TransformerMixin):
-    """Flag and drop rows with outlier values, via IQR bounds.
+    """Flag and drop rows with outlier values.
 
     ``"iqr"`` computes, per numeric column, ``[Q1 - iqr_multiplier * IQR,
     Q3 + iqr_multiplier * IQR]`` at `fit` time and flags any row outside
     those bounds on *any* considered column (a union of per-column
-    outlier flags, not an intersection).
+    outlier flags, not an intersection). ``"zscore"`` does the same
+    with ``|(x - mean) / std| > zscore_threshold``. ``"isolation_forest"``
+    instead fits a single :class:`sklearn.ensemble.IsolationForest` across
+    all considered columns jointly, so it can catch multivariate outliers
+    (an unusual *combination* of otherwise-normal values) that the
+    per-column methods can't.
 
-    Unlike `DuplicateDetector`, the bounds are a statistic learned on
-    `fit` and reused as-is on `transform` — matching
-    `MissingValueHandler`'s fill-value pattern — so a fitted detector
-    flags outliers in new data relative to the *training* distribution,
-    not the new data's own.
+    Unlike `DuplicateDetector`, what's learned on `fit` — bounds, mean/std,
+    or the forest — is reused as-is on `transform`, matching
+    `MissingValueHandler`'s fill-value pattern, so a fitted detector flags
+    outliers in new data relative to the *training* distribution, not the
+    new data's own.
 
     Parameters
     ----------
@@ -44,10 +50,19 @@ class OutlierDetector(BaseEstimator, TransformerMixin):
         Numeric columns to consider. ``None`` uses every eligible
         numeric column (see :func:`_is_outlier_eligible`).
     method:
-        Outlier-detection method. Only ``"iqr"`` for now.
+        ``"iqr"`` (default), ``"zscore"``, or ``"isolation_forest"``.
     iqr_multiplier:
         Multiplier applied to the IQR to compute the outlier bounds.
-        The conventional value is 1.5.
+        The conventional value is 1.5. Only used for ``"iqr"``.
+    zscore_threshold:
+        Absolute z-score above which a value is flagged. Only used for
+        ``"zscore"``.
+    contamination:
+        Expected proportion of outliers, passed to `IsolationForest`.
+        Only used for ``"isolation_forest"``.
+    random_state:
+        Passed to `IsolationForest` for reproducible results. Only used
+        for ``"isolation_forest"``.
 
     Attributes
     ----------
@@ -55,6 +70,9 @@ class OutlierDetector(BaseEstimator, TransformerMixin):
         Columns considered for outlier detection.
     column_bounds_ : dict[str, tuple[float, float]]
         Per-column ``(lower, upper)`` bounds learned at fit time.
+        Populated for ``"iqr"`` and ``"zscore"`` (empty otherwise).
+    model_ : IsolationForest | None
+        The fitted forest, for ``"isolation_forest"`` only.
     outlier_mask_ : pd.Series[bool]
         Boolean mask over the fitted data's index, True for outlier rows.
     log_ : list[TransformationRecord]
@@ -66,10 +84,16 @@ class OutlierDetector(BaseEstimator, TransformerMixin):
         subset: list[str] | None = None,
         method: Method = "iqr",
         iqr_multiplier: float = 1.5,
+        zscore_threshold: float = 3.0,
+        contamination: float | str = "auto",
+        random_state: int | None = None,
     ) -> None:
         self.subset = subset
         self.method = method
         self.iqr_multiplier = iqr_multiplier
+        self.zscore_threshold = zscore_threshold
+        self.contamination = contamination
+        self.random_state = random_state
 
     def fit(self, X: pd.DataFrame, y: Any = None) -> OutlierDetector:
         X = check_is_dataframe(X)
@@ -82,17 +106,31 @@ class OutlierDetector(BaseEstimator, TransformerMixin):
 
         columns = self._resolve_columns(X)
         self.columns_ = columns
+        self.column_bounds_ = {}
+        self.model_: IsolationForest | None = None
 
-        column_bounds: dict[str, tuple[float, float]] = {}
-        for col in columns:
-            q1 = X[col].quantile(0.25)
-            q3 = X[col].quantile(0.75)
-            iqr = q3 - q1
-            column_bounds[col] = (
-                q1 - self.iqr_multiplier * iqr,
-                q3 + self.iqr_multiplier * iqr,
+        if self.method == "iqr":
+            for col in columns:
+                q1 = X[col].quantile(0.25)
+                q3 = X[col].quantile(0.75)
+                iqr = q3 - q1
+                self.column_bounds_[col] = (
+                    q1 - self.iqr_multiplier * iqr,
+                    q3 + self.iqr_multiplier * iqr,
+                )
+        elif self.method == "zscore":
+            for col in columns:
+                mean = X[col].mean()
+                std = X[col].std()
+                self.column_bounds_[col] = (
+                    mean - self.zscore_threshold * std,
+                    mean + self.zscore_threshold * std,
+                )
+        elif self.method == "isolation_forest":
+            self.model_ = IsolationForest(
+                contamination=self.contamination, random_state=self.random_state
             )
-        self.column_bounds_ = column_bounds
+            self.model_.fit(X[columns])
 
         mask = self._detect(X)
         self.outlier_mask_ = mask
@@ -109,7 +147,7 @@ class OutlierDetector(BaseEstimator, TransformerMixin):
         return self
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
-        check_is_fitted(self, "column_bounds_")
+        check_is_fitted(self, "columns_")
         X = check_is_dataframe(X)
         mask = self._detect(X)
         return X.loc[~mask]
@@ -126,6 +164,8 @@ class OutlierDetector(BaseEstimator, TransformerMixin):
         return [c for c in X.columns if _is_outlier_eligible(X[c])]
 
     def _detect(self, X: pd.DataFrame) -> pd.Series:
+        if self.method == "isolation_forest":
+            return self._detect_isolation_forest(X)
         mask = pd.Series(False, index=X.index)
         for col in self.columns_:
             if col not in X.columns:
@@ -133,3 +173,8 @@ class OutlierDetector(BaseEstimator, TransformerMixin):
             lower, upper = self.column_bounds_[col]
             mask |= (X[col] < lower) | (X[col] > upper)
         return mask
+
+    def _detect_isolation_forest(self, X: pd.DataFrame) -> pd.Series:
+        columns = [c for c in self.columns_ if c in X.columns]
+        predictions = self.model_.predict(X[columns])  # -1 for outliers, 1 otherwise
+        return pd.Series(predictions == -1, index=X.index)
