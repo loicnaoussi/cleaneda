@@ -9,8 +9,8 @@ the exact sequence of transformations it applied as a JSON/YAML config you can r
 on the next similar dataset.
 
 > **Status: early development.** Type correction, missing-value handling,
-> duplicate detection, and outlier detection are implemented and tested. The
-> EDA report and the top-level `CleanEDA` orchestrator are in progress — see
+> duplicate detection, outlier detection, and the EDA report are implemented
+> and tested. The top-level `CleanEDA` orchestrator is in progress — see
 > [Roadmap](#roadmap).
 
 ## Install
@@ -25,7 +25,13 @@ pip install cleaneda
 
 ```python
 import pandas as pd
-from cleaneda import TypeCorrector, MissingValueHandler, DuplicateDetector, OutlierDetector
+from cleaneda import (
+    TypeCorrector,
+    MissingValueHandler,
+    DuplicateDetector,
+    OutlierDetector,
+    EDAReport,
+)
 
 df = pd.DataFrame({
     "price": ["$1,200.50", "$980.00", "$1,050.25", None],
@@ -33,6 +39,8 @@ df = pd.DataFrame({
     "signup_date": ["2023-01-15", "2023-02-20", "2023-03-10", "2023-04-05"],
     "age": [25, None, 35, 40],
 })
+
+raw_df = df.copy()
 
 types = TypeCorrector()
 df = types.fit_transform(df)
@@ -54,6 +62,14 @@ outliers = OutlierDetector(method="iqr")
 df = outliers.fit_transform(df)
 # rows outside [Q1 - 1.5*IQR, Q3 + 1.5*IQR] on any numeric column dropped;
 # method="zscore" and method="isolation_forest" are also available
+
+report = EDAReport().analyze(df)
+print(report.summary())         # tidy per-column stats: dtype, missing %, unique, distribution
+print(report.correlation_)      # numeric column correlations
+report.to_html("report.html")   # self-contained HTML report with Plotly charts
+
+# Or compare a dataset before/after cleaning:
+EDAReport().compare(raw_df, df).to_html("before_after.html")
 ```
 
 `TypeCorrector`, `MissingValueHandler`, and `OutlierDetector` are fitted on
@@ -62,7 +78,9 @@ one dataset and can be replayed on another with the same schema —
 bounds/model) learned during `fit()` rather than recomputing them, exactly
 like a scikit-learn imputer. `DuplicateDetector` re-detects duplicates
 against whatever data `transform()` receives, since duplicates are relative
-to the data itself rather than a fitted statistic.
+to the data itself rather than a fitted statistic. `EDAReport` doesn't fit
+or transform at all — it's a read-only analyzer over whatever DataFrame you
+hand `analyze()` or `compare()`.
 
 ## Roadmap
 
@@ -70,7 +88,7 @@ to the data itself rather than a fitted statistic.
 - [x] Missing value handling (`MissingValueHandler`) — mean/median/mode/constant/KNN, per-column, `auto` mode
 - [x] Duplicate detection (`DuplicateDetector`) — exact + approximate (fuzzy, via `rapidfuzz`)
 - [x] Outlier detection (`OutlierDetector`) — IQR, z-score, isolation forest
-- [ ] Before/after EDA report (`EDAReport`) — distributions, correlations, missingness matrix
+- [x] Before/after EDA report (`EDAReport`) — distributions, correlations, missingness matrix
 - [ ] `CleanEDA` orchestrator tying the above into one `.fit()`/`.transform()` pipeline
 - [ ] Config export/import (`to_json` / `to_yaml` / `from_config`) for the full pipeline
 - [ ] PyPI release
