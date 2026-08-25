@@ -82,6 +82,41 @@ class TestCorrelation:
         assert pearson.loc["a", "b"] < spearman.loc["a", "b"]
 
 
+class TestCompare:
+    def test_row_count_change(self) -> None:
+        before = pd.DataFrame({"a": [1, 2, 3, 4]})
+        after = pd.DataFrame({"a": [1, 2, 3]})
+        report = EDAReport().compare(before, after)
+        assert report.diff_["n_rows_before"] == 4
+        assert report.diff_["n_rows_after"] == 3
+        assert report.diff_["rows_removed"] == 1
+
+    def test_columns_added_and_removed(self) -> None:
+        before = pd.DataFrame({"a": [1, 2], "old_col": [1, 2]})
+        after = pd.DataFrame({"a": [1, 2], "new_col": [1, 2]})
+        report = EDAReport().compare(before, after)
+        assert report.diff_["columns_removed"] == ["old_col"]
+        assert report.diff_["columns_added"] == ["new_col"]
+
+    def test_per_column_missingness_and_dtype_change(self) -> None:
+        before = pd.DataFrame({"a": ["1", "2", None]})
+        after = pd.DataFrame({"a": [1, 2, 3]})
+        report = EDAReport().compare(before, after)
+        col_diff = report.diff_["columns"]["a"]
+        assert col_diff["missing_ratio_before"] == pytest.approx(1 / 3)
+        assert col_diff["missing_ratio_after"] == pytest.approx(0.0)
+        assert col_diff["dtype_before"] != col_diff["dtype_after"]
+
+    def test_before_and_after_are_full_reports(self) -> None:
+        before = pd.DataFrame({"a": [1, 2, 3]})
+        after = pd.DataFrame({"a": [1, 2]})
+        report = EDAReport().compare(before, after)
+        assert isinstance(report.before_, EDAReport)
+        assert isinstance(report.after_, EDAReport)
+        assert report.before_.n_rows_ == 3
+        assert report.after_.n_rows_ == 2
+
+
 class TestMissingness:
     def test_sorted_worst_first(self) -> None:
         df = pd.DataFrame(
