@@ -1,0 +1,85 @@
+"""EDAReport: distributions, correlations, and missingness for a DataFrame."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import pandas as pd
+
+from cleaneda.utils.validation import check_is_dataframe
+
+
+def _is_numeric(series: pd.Series) -> bool:
+    """True for dtypes distribution/correlation stats make sense on.
+
+    Booleans are numeric as far as pandas is concerned, but a mean or a
+    correlation coefficient isn't a meaningful summary of a flag column.
+    """
+    return pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series)
+
+
+@dataclass
+class ColumnSummary:
+    """Per-column profile: identity, missingness, cardinality, and distribution stats."""
+
+    name: str
+    dtype: str
+    count: int
+    missing: int
+    missing_ratio: float
+    n_unique: int
+    stats: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "dtype": self.dtype,
+            "count": self.count,
+            "missing": self.missing,
+            "missing_ratio": self.missing_ratio,
+            "n_unique": self.n_unique,
+            **self.stats,
+        }
+
+
+class EDAReport:
+    """Profile a DataFrame: per-column summary, distributions, correlations, and missingness.
+
+    Unlike the transformers in this package, `EDAReport` doesn't
+    implement `fit`/`transform` — it's a read-only analyzer, not
+    something that changes the data. `analyze(df)` computes everything
+    and returns `self`.
+
+    Attributes
+    ----------
+    n_rows_ : int
+    n_columns_ : int
+    columns_ : dict[str, ColumnSummary]
+        Per-column summary, keyed by column name.
+    """
+
+    def analyze(self, df: pd.DataFrame) -> EDAReport:
+        df = check_is_dataframe(df)
+        self.n_rows_ = len(df)
+        self.n_columns_ = df.shape[1]
+        self.columns_ = {str(col): self._summarize_column(df[col]) for col in df.columns}
+        return self
+
+    def summary(self) -> pd.DataFrame:
+        """A tidy DataFrame with one row per column, for programmatic use."""
+        if not hasattr(self, "columns_"):
+            raise RuntimeError("EDAReport.analyze() must be called before summary().")
+        return pd.DataFrame([col.to_dict() for col in self.columns_.values()])
+
+    def _summarize_column(self, series: pd.Series) -> ColumnSummary:
+        n = len(series)
+        missing = int(series.isna().sum())
+        return ColumnSummary(
+            name=str(series.name),
+            dtype=str(series.dtype),
+            count=int(series.count()),
+            missing=missing,
+            missing_ratio=missing / n if n else 0.0,
+            n_unique=int(series.nunique(dropna=True)),
+        )

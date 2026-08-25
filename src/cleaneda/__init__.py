@@ -8,6 +8,7 @@ from cleaneda._version import __version__
 from cleaneda.duplicates import DuplicateDetector
 from cleaneda.missing import MissingValueHandler
 from cleaneda.outliers import OutlierDetector
+from cleaneda.report import EDAReport
 from cleaneda.types import TypeCorrector
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "MissingValueHandler",
     "DuplicateDetector",
     "OutlierDetector",
+    "EDAReport",
 ]
