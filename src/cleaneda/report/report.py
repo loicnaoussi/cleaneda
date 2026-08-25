@@ -82,4 +82,18 @@ class EDAReport:
             missing=missing,
             missing_ratio=missing / n if n else 0.0,
             n_unique=int(series.nunique(dropna=True)),
+            stats=self._distribution_stats(series),
         )
+
+    def _distribution_stats(self, series: pd.Series) -> dict[str, Any]:
+        if series.count() == 0:
+            return {}
+        if _is_numeric(series):
+            described = series.describe()
+            return {
+                stat: float(described[stat])
+                for stat in ("mean", "std", "min", "25%", "50%", "75%", "max")
+                if stat in described
+            }
+        top_values = series.value_counts(dropna=True).head(5)
+        return {"top_values": top_values.to_dict()}
