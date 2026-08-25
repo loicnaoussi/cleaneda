@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -132,3 +134,38 @@ class TestMissingness:
         df = pd.DataFrame({"a": [1, 2, 3]})
         report = EDAReport().analyze(df)
         assert report.missingness_["missing"].sum() == 0
+
+
+class TestToHtml:
+    def test_writes_a_file_with_expected_sections(
+        self, profiled_df: pd.DataFrame, tmp_path: Path
+    ) -> None:
+        report = EDAReport().analyze(profiled_df)
+        out_path = report.to_html(tmp_path / "report.html")
+        html = out_path.read_text(encoding="utf-8")
+        assert "Column summary" in html
+        assert "Missingness" in html
+        assert "Distributions" in html
+        assert "score" in html  # a distribution chart title mentions the column
+
+    def test_correlation_section_omitted_with_one_numeric_column(
+        self, tmp_path: Path
+    ) -> None:
+        df = pd.DataFrame({"a": [1, 2, 3], "city": ["x", "y", "z"]})
+        report = EDAReport().analyze(df)
+        out_path = report.to_html(tmp_path / "report.html")
+        html = out_path.read_text(encoding="utf-8")
+        assert "Correlations" not in html
+
+    def test_compare_report_renders_before_after_table(self, tmp_path: Path) -> None:
+        before = pd.DataFrame({"a": [1, 2, None, 4]})
+        after = pd.DataFrame({"a": [1, 2, 4]})
+        report = EDAReport().compare(before, after)
+        out_path = report.to_html(tmp_path / "report.html")
+        html = out_path.read_text(encoding="utf-8")
+        assert "Column changes" in html
+        assert "Column summary" not in html
+
+    def test_to_html_before_analyze_raises(self, tmp_path: Path) -> None:
+        with pytest.raises(RuntimeError):
+            EDAReport().to_html(tmp_path / "report.html")
