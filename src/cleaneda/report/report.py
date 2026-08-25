@@ -68,6 +68,13 @@ class EDAReport:
     missingness_ : pd.DataFrame
         Per-column ``missing`` count and ``missing_ratio``, indexed by
         column name and sorted by ``missing_ratio`` descending.
+    before_, after_ : EDAReport
+        Only set after `compare()`: the fully-analyzed report for each
+        side of the comparison.
+    diff_ : dict[str, Any]
+        Only set after `compare()`: row/column counts and per-column
+        missingness/dtype/cardinality changes between `before_` and
+        `after_`.
     """
 
     def __init__(self, correlation_method: str = "pearson") -> None:
@@ -81,6 +88,41 @@ class EDAReport:
         self.correlation_ = self._compute_correlation(df)
         self.missingness_ = self._compute_missingness(df)
         return self
+
+    def compare(self, before: pd.DataFrame, after: pd.DataFrame) -> EDAReport:
+        """Analyze `before` and `after` and compute a diff between them.
+
+        Sets `before_` and `after_` to their own fully-analyzed
+        `EDAReport` instances, and `diff_` to a summary of what changed
+        between them — meant for a before/after cleaning report.
+        """
+        self.before_ = EDAReport(correlation_method=self.correlation_method).analyze(before)
+        self.after_ = EDAReport(correlation_method=self.correlation_method).analyze(after)
+        self.diff_ = self._compute_diff(self.before_, self.after_)
+        return self
+
+    def _compute_diff(self, before: EDAReport, after: EDAReport) -> dict[str, Any]:
+        before_cols = set(before.columns_)
+        after_cols = set(after.columns_)
+        column_diffs = {
+            name: {
+                "missing_ratio_before": before.columns_[name].missing_ratio,
+                "missing_ratio_after": after.columns_[name].missing_ratio,
+                "dtype_before": before.columns_[name].dtype,
+                "dtype_after": after.columns_[name].dtype,
+                "n_unique_before": before.columns_[name].n_unique,
+                "n_unique_after": after.columns_[name].n_unique,
+            }
+            for name in before_cols & after_cols
+        }
+        return {
+            "n_rows_before": before.n_rows_,
+            "n_rows_after": after.n_rows_,
+            "rows_removed": before.n_rows_ - after.n_rows_,
+            "columns_removed": sorted(before_cols - after_cols),
+            "columns_added": sorted(after_cols - before_cols),
+            "columns": column_diffs,
+        }
 
     def summary(self) -> pd.DataFrame:
         """A tidy DataFrame with one row per column, for programmatic use."""
