@@ -9,9 +9,9 @@ the exact sequence of transformations it applied as a JSON/YAML config you can r
 on the next similar dataset.
 
 > **Status: early development.** Type correction, missing-value handling,
-> duplicate detection, outlier detection, and the EDA report are implemented
-> and tested. The top-level `CleanEDA` orchestrator is in progress — see
-> [Roadmap](#roadmap).
+> duplicate detection, outlier detection, the EDA report, and the top-level
+> `CleanEDA` orchestrator are implemented and tested. Config export/import
+> and the PyPI release are still to come — see [Roadmap](#roadmap).
 
 ## Install
 
@@ -82,6 +82,18 @@ to the data itself rather than a fitted statistic. `EDAReport` doesn't fit
 or transform at all — it's a read-only analyzer over whatever DataFrame you
 hand `analyze()` or `compare()`.
 
+`CleanEDA` chains the four transformers above into a single `.fit()` /
+`.transform()` call, so the same example collapses to:
+
+```python
+from cleaneda import CleanEDA
+
+pipeline = CleanEDA()  # each step uses its defaults; pass an instance to
+                        # configure one, or False to skip it entirely
+df = pipeline.fit_transform(raw_df)
+print(pipeline.log_)  # every step's log_, concatenated in pipeline order
+```
+
 ## Roadmap
 
 - [x] Type detection & correction (`TypeCorrector`) — numbers-as-text, booleans-as-text, dates-as-text
@@ -89,7 +101,7 @@ hand `analyze()` or `compare()`.
 - [x] Duplicate detection (`DuplicateDetector`) — exact + approximate (fuzzy, via `rapidfuzz`)
 - [x] Outlier detection (`OutlierDetector`) — IQR, z-score, isolation forest
 - [x] Before/after EDA report (`EDAReport`) — distributions, correlations, missingness matrix
-- [ ] `CleanEDA` orchestrator tying the above into one `.fit()`/`.transform()` pipeline
+- [x] `CleanEDA` orchestrator tying the above into one `.fit()`/`.transform()` pipeline
 - [ ] Config export/import (`to_json` / `to_yaml` / `from_config`) for the full pipeline
 - [ ] PyPI release
 
