@@ -50,6 +50,15 @@ class TestIQR:
         assert len(detector.log_) == 1
         assert detector.log_[0].step == "outliers"
 
+    def test_missing_value_in_nullable_dtype_is_not_dropped(self) -> None:
+        # On nullable dtypes (Int64...), comparing a missing value produces
+        # pd.NA rather than False; an unmasked NA in transform()'s boolean
+        # indexer silently drops the row instead of keeping it.
+        df = pd.DataFrame({"x": pd.array([10, 11, 12, 13, 14, None], dtype="Int64")})
+        result = OutlierDetector(method="iqr").fit_transform(df)
+        assert len(result) == 6
+        assert result["x"].isna().sum() == 1
+
 
 class TestZScore:
     def test_drops_extreme_value(self) -> None:

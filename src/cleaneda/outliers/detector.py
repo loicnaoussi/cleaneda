@@ -171,7 +171,13 @@ class OutlierDetector(BaseEstimator, TransformerMixin):
             if col not in X.columns:
                 continue
             lower, upper = self.column_bounds_[col]
-            mask |= (X[col] < lower) | (X[col] > upper)
+            # On nullable dtypes (Int64, Float64...), comparing a missing value
+            # produces pd.NA rather than False. fillna(False) makes sure a
+            # missing value is never treated as an outlier, and — since NA in
+            # a boolean indexer isn't the same as False — never silently drops
+            # the row from `transform`'s `X.loc[~mask]` either.
+            col_mask = ((X[col] < lower) | (X[col] > upper)).fillna(False)
+            mask |= col_mask
         return mask
 
     def _detect_isolation_forest(self, X: pd.DataFrame) -> pd.Series:
