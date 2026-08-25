@@ -51,19 +51,31 @@ class EDAReport:
     something that changes the data. `analyze(df)` computes everything
     and returns `self`.
 
+    Parameters
+    ----------
+    correlation_method:
+        Passed to :meth:`pandas.DataFrame.corr`: ``"pearson"``,
+        ``"kendall"``, or ``"spearman"``.
+
     Attributes
     ----------
     n_rows_ : int
     n_columns_ : int
     columns_ : dict[str, ColumnSummary]
         Per-column summary, keyed by column name.
+    correlation_ : pd.DataFrame
+        Correlation matrix over numeric columns. Empty if fewer than 2.
     """
+
+    def __init__(self, correlation_method: str = "pearson") -> None:
+        self.correlation_method = correlation_method
 
     def analyze(self, df: pd.DataFrame) -> EDAReport:
         df = check_is_dataframe(df)
         self.n_rows_ = len(df)
         self.n_columns_ = df.shape[1]
         self.columns_ = {str(col): self._summarize_column(df[col]) for col in df.columns}
+        self.correlation_ = self._compute_correlation(df)
         return self
 
     def summary(self) -> pd.DataFrame:
@@ -97,3 +109,9 @@ class EDAReport:
             }
         top_values = series.value_counts(dropna=True).head(5)
         return {"top_values": top_values.to_dict()}
+
+    def _compute_correlation(self, df: pd.DataFrame) -> pd.DataFrame:
+        numeric_cols = [c for c in df.columns if _is_numeric(df[c])]
+        if len(numeric_cols) < 2:
+            return pd.DataFrame()
+        return df[numeric_cols].corr(method=self.correlation_method)
