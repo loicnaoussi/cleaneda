@@ -65,6 +65,9 @@ class EDAReport:
         Per-column summary, keyed by column name.
     correlation_ : pd.DataFrame
         Correlation matrix over numeric columns. Empty if fewer than 2.
+    missingness_ : pd.DataFrame
+        Per-column ``missing`` count and ``missing_ratio``, indexed by
+        column name and sorted by ``missing_ratio`` descending.
     """
 
     def __init__(self, correlation_method: str = "pearson") -> None:
@@ -76,6 +79,7 @@ class EDAReport:
         self.n_columns_ = df.shape[1]
         self.columns_ = {str(col): self._summarize_column(df[col]) for col in df.columns}
         self.correlation_ = self._compute_correlation(df)
+        self.missingness_ = self._compute_missingness(df)
         return self
 
     def summary(self) -> pd.DataFrame:
@@ -115,3 +119,11 @@ class EDAReport:
         if len(numeric_cols) < 2:
             return pd.DataFrame()
         return df[numeric_cols].corr(method=self.correlation_method)
+
+    def _compute_missingness(self, df: pd.DataFrame) -> pd.DataFrame:
+        missing = df.isna().sum()
+        missing.index = missing.index.astype(str)
+        ratio = missing / len(df) if len(df) else missing * 0.0
+        return pd.DataFrame({"missing": missing, "missing_ratio": ratio}).sort_values(
+            "missing_ratio", ascending=False
+        )
