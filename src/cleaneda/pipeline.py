@@ -17,6 +17,8 @@ from cleaneda.utils.validation import check_is_dataframe
 
 StepConfig = Union[Any, None, Literal[False]]
 
+_STEP_NAMES = ("type_corrector", "missing_handler", "duplicate_detector", "outlier_detector")
+
 
 class CleanEDA(BaseEstimator, TransformerMixin):
     """Run type correction, missing-value handling, duplicate removal, and
@@ -42,6 +44,14 @@ class CleanEDA(BaseEstimator, TransformerMixin):
     outlier_detector:
         An `OutlierDetector` instance, `None` for the default, or
         `False` to skip outlier removal.
+
+    Config export/import: `to_dict()` (and `to_json()`/`to_yaml()`) serialize
+    *configuration* — each configured step's class and constructor
+    parameters — not any fitted state (fill values, IQR bounds, the
+    isolation forest...). `from_config()` rebuilds an unfitted `CleanEDA`
+    from that configuration, ready to `fit()` on a new, similar dataset;
+    it replays the *choices* (which strategy, which threshold), not the
+    exact numbers a previous dataset happened to produce.
 
     Attributes
     ----------
@@ -78,6 +88,22 @@ class CleanEDA(BaseEstimator, TransformerMixin):
         for _, step in self.steps_:
             out = step.transform(out)
         return out
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this pipeline's configuration to a plain, JSON/YAML-safe dict.
+
+        Each step is encoded as ``False`` (skipped), ``None`` (defaults),
+        or ``{"class": ..., "params": ...}`` for a configured transformer
+        instance, using its own `get_params()`.
+        """
+        config: dict[str, Any] = {}
+        for name in _STEP_NAMES:
+            value = getattr(self, name)
+            if value is None or value is False:
+                config[name] = value
+            else:
+                config[name] = {"class": type(value).__name__, "params": value.get_params()}
+        return config
 
     def _build_steps(self) -> list[tuple[str, Any]]:
         configured_steps: list[tuple[str, StepConfig, type]] = [
