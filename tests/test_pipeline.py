@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
 from sklearn.exceptions import NotFittedError
 
 from cleaneda.duplicates import DuplicateDetector
+from cleaneda.missing import MissingValueHandler
+from cleaneda.outliers import OutlierDetector
 from cleaneda.pipeline import CleanEDA
+from cleaneda.types import TypeCorrector
 
 
 @pytest.fixture
@@ -91,3 +96,58 @@ class TestTransformReusesFittedSteps:
         result = pipeline.transform(new_data)
         assert result["price"].isna().sum() == 0
         assert result["age"].isna().sum() == 0
+
+
+class TestToDictAndFromConfig:
+    def test_default_steps_serialize_as_none(self) -> None:
+        config = CleanEDA().to_dict()
+        assert config == {
+            "type_corrector": None,
+            "missing_handler": None,
+            "duplicate_detector": None,
+            "outlier_detector": None,
+        }
+
+    def test_skipped_step_serializes_as_false(self) -> None:
+        config = CleanEDA(outlier_detector=False).to_dict()
+        assert config["outlier_detector"] is False
+
+    def test_configured_step_serializes_class_and_params(self) -> None:
+        config = CleanEDA(
+            duplicate_detector=DuplicateDetector(subset=["a"], keep="last")
+        ).to_dict()
+        assert config["duplicate_detector"]["class"] == "DuplicateDetector"
+        assert config["duplicate_detector"]["params"]["subset"] == ["a"]
+        assert config["duplicate_detector"]["params"]["keep"] == "last"
+
+    def test_from_config_round_trip(self, messy_df: pd.DataFrame) -> None:
+        original = CleanEDA(
+            type_corrector=TypeCorrector(),
+            missing_handler=MissingValueHandler(strategy="mode"),
+            duplicate_detector=DuplicateDetector(keep="last"),
+            outlier_detector=False,
+        )
+        rebuilt = CleanEDA.from_config(original.to_dict())
+        assert rebuilt.to_dict() == original.to_dict()
+        assert rebuilt.outlier_detector is False
+        assert isinstance(rebuilt.missing_handler, MissingValueHandler)
+        assert rebuilt.missing_handler.strategy == "mode"
+        # The rebuilt pipeline is unfitted and usable on its own data.
+        result = rebuilt.fit_transform(messy_df)
+        assert len(result) > 0
+
+    def test_from_config_with_unknown_class_raises(self) -> None:
+        bad_config = {
+            "type_corrector": {"class": "NotATransformer", "params": {}},
+            "missing_handler": None,
+            "duplicate_detector": None,
+            "outlier_detector": None,
+        }
+        with pytest.raises(ValueError, match="Unknown transformer class"):
+            CleanEDA.from_config(bad_config)
+
+    def test_from_config_unknown_file_suffix_raises(self, tmp_path: Path) -> None:
+        bad_path = tmp_path / "config.txt"
+        bad_path.write_text("{}")
+        with pytest.raises(ValueError, match="Can't infer config format"):
+            CleanEDA.from_config(bad_path)
