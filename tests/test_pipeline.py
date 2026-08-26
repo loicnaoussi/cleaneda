@@ -151,3 +151,34 @@ class TestToDictAndFromConfig:
         bad_path.write_text("{}")
         with pytest.raises(ValueError, match="Can't infer config format"):
             CleanEDA.from_config(bad_path)
+
+
+class TestJsonYamlExport:
+    def test_to_json_round_trips_through_from_config(self, tmp_path: Path) -> None:
+        original = CleanEDA(duplicate_detector=DuplicateDetector(keep="last"))
+        path = original.to_json(tmp_path / "config.json")
+        assert path.exists()
+        rebuilt = CleanEDA.from_config(path)
+        assert rebuilt.to_dict() == original.to_dict()
+
+    def test_to_yaml_round_trips_through_from_config(self, tmp_path: Path) -> None:
+        original = CleanEDA(
+            outlier_detector=OutlierDetector(method="zscore", zscore_threshold=2.5)
+        )
+        path = original.to_yaml(tmp_path / "config.yaml")
+        assert path.exists()
+        rebuilt = CleanEDA.from_config(path)
+        assert rebuilt.to_dict() == original.to_dict()
+        assert rebuilt.outlier_detector.zscore_threshold == 2.5
+
+    def test_json_and_yaml_configs_are_equivalent(self, tmp_path: Path) -> None:
+        original = CleanEDA(missing_handler=MissingValueHandler(strategy="constant"))
+        json_path = original.to_json(tmp_path / "config.json")
+        yaml_path = original.to_yaml(tmp_path / "config.yaml")
+        assert CleanEDA.from_config(json_path).to_dict() == CleanEDA.from_config(
+            yaml_path
+        ).to_dict()
+
+    def test_to_json_content_is_human_readable(self, tmp_path: Path) -> None:
+        path = CleanEDA().to_json(tmp_path / "config.json")
+        assert '"type_corrector": null' in path.read_text(encoding="utf-8")
