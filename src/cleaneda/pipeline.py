@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any, Literal, Union
 
 import pandas as pd
+import yaml
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted
 
@@ -18,6 +21,10 @@ from cleaneda.utils.validation import check_is_dataframe
 StepConfig = Union[Any, None, Literal[False]]
 
 _STEP_NAMES = ("type_corrector", "missing_handler", "duplicate_detector", "outlier_detector")
+_STEP_CLASSES: dict[str, type] = {
+    cls.__name__: cls
+    for cls in (TypeCorrector, MissingValueHandler, DuplicateDetector, OutlierDetector)
+}
 
 
 class CleanEDA(BaseEstimator, TransformerMixin):
@@ -104,6 +111,44 @@ class CleanEDA(BaseEstimator, TransformerMixin):
             else:
                 config[name] = {"class": type(value).__name__, "params": value.get_params()}
         return config
+
+    @classmethod
+    def from_config(cls, source: dict[str, Any] | str | Path) -> CleanEDA:
+        """Rebuild an unfitted `CleanEDA` from a config dict, or a ``.json``/``.yaml``/``.yml`` file.
+
+        The result still needs `fit()` (or `fit_transform()`) called on
+        it — see `to_dict()` for why this replays configuration rather
+        than fitted state.
+        """
+        config = cls._load_config(source) if not isinstance(source, dict) else source
+        kwargs: dict[str, Any] = {}
+        for name in _STEP_NAMES:
+            value = config.get(name)
+            if value is None or value is False:
+                kwargs[name] = value
+            else:
+                class_name = value["class"]
+                if class_name not in _STEP_CLASSES:
+                    raise ValueError(
+                        f"Unknown transformer class {class_name!r} for step {name!r}; "
+                        f"expected one of {sorted(_STEP_CLASSES)}"
+                    )
+                kwargs[name] = _STEP_CLASSES[class_name](**value["params"])
+        return cls(**kwargs)
+
+    @staticmethod
+    def _load_config(path: str | Path) -> dict[str, Any]:
+        path = Path(path)
+        text = path.read_text(encoding="utf-8")
+        if path.suffix == ".json":
+            data: Any = json.loads(text)
+        elif path.suffix in (".yaml", ".yml"):
+            data = yaml.safe_load(text)
+        else:
+            raise ValueError(
+                f"Can't infer config format from {path.suffix!r}; use a .json/.yaml/.yml path."
+            )
+        return data
 
     def _build_steps(self) -> list[tuple[str, Any]]:
         configured_steps: list[tuple[str, StepConfig, type]] = [
