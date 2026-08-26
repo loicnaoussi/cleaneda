@@ -112,6 +112,18 @@ class CleanEDA(BaseEstimator, TransformerMixin):
                 config[name] = {"class": type(value).__name__, "params": value.get_params()}
         return config
 
+    def to_json(self, path: str | Path) -> Path:
+        """Write `to_dict()`'s config as JSON."""
+        path = Path(path)
+        path.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        return path
+
+    def to_yaml(self, path: str | Path) -> Path:
+        """Write `to_dict()`'s config as YAML."""
+        path = Path(path)
+        path.write_text(yaml.safe_dump(self.to_dict(), sort_keys=False), encoding="utf-8")
+        return path
+
     @classmethod
     def from_config(cls, source: dict[str, Any] | str | Path) -> CleanEDA:
         """Rebuild an unfitted `CleanEDA` from a config dict, or a ``.json``/``.yaml``/``.yml`` file.
