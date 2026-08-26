@@ -92,7 +92,20 @@ pipeline = CleanEDA()  # each step uses its defaults; pass an instance to
                         # configure one, or False to skip it entirely
 df = pipeline.fit_transform(raw_df)
 print(pipeline.log_)  # every step's log_, concatenated in pipeline order
+
+pipeline.to_yaml("pipeline.yaml")  # or to_json(...) / to_dict()
+# ...next week, on a new export of the same kind of data:
+next_pipeline = CleanEDA.from_config("pipeline.yaml")
+next_df = next_pipeline.fit_transform(raw_df)  # any DataFrame with the same schema
 ```
+
+`to_yaml`/`to_json`/`to_dict` export the pipeline's *configuration* — which
+strategy, which threshold, which columns — not its fitted state (fill
+values, IQR bounds, the isolation forest). `from_config` rebuilds an
+unfitted `CleanEDA` from that configuration, so it re-learns fresh
+statistics from whatever dataset you `fit()` it on next, rather than
+replaying numbers a previous, possibly different dataset happened to
+produce.
 
 ## Roadmap
 
