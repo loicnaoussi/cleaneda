@@ -9,9 +9,9 @@ the exact sequence of transformations it applied as a JSON/YAML config you can r
 on the next similar dataset.
 
 > **Status: early development.** Type correction, missing-value handling,
-> duplicate detection, outlier detection, the EDA report, and the top-level
-> `CleanEDA` orchestrator are implemented and tested. Config export/import
-> and the PyPI release are still to come — see [Roadmap](#roadmap).
+> duplicate detection, outlier detection, the EDA report, the top-level
+> `CleanEDA` orchestrator, and config export/import are all implemented and
+> tested. Only the PyPI release is left — see [Roadmap](#roadmap).
 
 ## Install
 
@@ -115,7 +115,7 @@ produce.
 - [x] Outlier detection (`OutlierDetector`) — IQR, z-score, isolation forest
 - [x] Before/after EDA report (`EDAReport`) — distributions, correlations, missingness matrix
 - [x] `CleanEDA` orchestrator tying the above into one `.fit()`/`.transform()` pipeline
-- [ ] Config export/import (`to_json` / `to_yaml` / `from_config`) for the full pipeline
+- [x] Config export/import (`to_json` / `to_yaml` / `from_config`) for the full pipeline
 - [ ] PyPI release
 
 ## Development

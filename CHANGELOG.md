@@ -8,6 +8,7 @@
 - `OutlierDetector`: per-column IQR and z-score bounds, plus a jointly-fitted `IsolationForest` method for multivariate outliers.
 - `EDAReport`: per-column summary stats, distributions, a correlation matrix, and a missingness matrix; `compare()` diffs two datasets (e.g. before/after cleaning); `to_html()` exports a self-contained report with Plotly charts.
 - `CleanEDA`: orchestrates `TypeCorrector`, `MissingValueHandler`, `DuplicateDetector`, and `OutlierDetector` into one `fit`/`transform` pipeline; each step accepts a configured instance, `None` for defaults, or `False` to skip it, and `log_` concatenates every step's log in pipeline order.
+- `CleanEDA.to_dict()`/`to_json()`/`to_yaml()`/`from_config()`: export and replay a pipeline's configuration (which strategy/threshold/columns per step) as a plain dict, JSON, or YAML file.
 
 ### Fixed
 
